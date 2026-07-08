@@ -52,7 +52,10 @@ I documented the full engineering process in ENGINEERING_NOTES.md and analysis_s
 ### After you submit
 
 - [ ] Screenshot or save the confirmation page
-- [ ] Tell your partner it's submitted
+- [x] Tell your partner it's submitted
+- [x] Push to GitHub: https://github.com/Software-me/lito-comma-controls-challenge
+- [x] Create release v1.0.0
+- [ ] Add repository to LinkedIn Featured and resume Projects section
 - [ ] Check leaderboard in a few days: https://comma.ai/leaderboard
 
 ---
