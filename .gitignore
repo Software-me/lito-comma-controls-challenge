@@ -1,5 +1,14 @@
 __pycache__/
+.venv/
 data/
-report.html
 models/tinyphysics_*.onnx
 *.swp
+
+# CMA-ES optimization artifacts
+outcmaes/
+
+# Local submission duplicates (canonical files at repo root)
+submission_package/
+comma_controls_submission.zip
+results/*.log
+results/report_5000_run*.html

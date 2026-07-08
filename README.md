@@ -1,71 +1,150 @@
-<div align="center">
-<h1>comma Controls Challenge v2</h1>
+# Loreto — comma.ai Controls Challenge
 
+**Project status:** Submitted to the [comma.ai Controls Challenge](https://github.com/commaai/controls_challenge) (July 2026).
 
-<h3>
-  <a href="https://comma.ai/leaderboard">Leaderboard</a>
-  <span> · </span>
-  <a href="https://comma.ai/jobs">comma.ai/jobs</a>
-  <span> · </span>
-  <a href="https://discord.comma.ai">Discord</a>
-  <span> · </span>
-  <a href="https://x.com/comma_ai">X</a>
-</h3>
+| | PID baseline | `lito` controller |
+|---|-------------|-------------------|
+| **5000-segment eval** | 111.345 | **99.607** |
 
-</div>
+**Improvement:** ~10.5% lower total cost over 5,000 evaluation segments. Competitive threshold (`total_cost < 100`): **met**. Results reproduced identically across two full evaluations.
+
+---
+
+**Custom lateral steering controller for the comma.ai Controls Challenge.**
+
+| Metric | PID baseline | `lito` controller |
+|--------|-------------|-------------------|
+| 100 segments | 80.725 | 61.774 |
+| **5000 segments** | 111.345 | **99.607** |
+
+---
+
+## The problem
+
+Given a target lateral acceleration from a driving plan, design a steering controller that tracks well and drives smoothly through a learned physics simulator (TinyPhysics). Scoring penalizes tracking error heavily (×50) and jerk.
+
+## The approach
+
+Instead of tuning blindly, this project followed a measured engineering workflow:
+
+1. **Understand** the simulator, baseline PID, and evaluation pipeline
+2. **Improve** with preview + feed-forward on top of PID, then CMA-ES parameter optimization
+3. **Investigate** hypotheses with evidence (rate limiting tested and rejected)
+4. **Analyze** remaining error with a custom tool (`analyze_controller.py`)
+5. **Implement** one targeted fix: curvature-aware feed-forward boost during sharp turns
+6. **Validate** on 100- and 5000-segment evaluations with reproducibility checks
+
+The final controller stays **readable** — no maze of heuristics. A reviewer can understand `controllers/lito.py` in minutes.
+
+## Results
+
+| Evaluation | `lataccel_cost` | `jerk_cost` | `total_cost` |
+|------------|-----------------|-------------|--------------|
+| PID (5000 segs) | 1.715 | 25.606 | 111.345 |
+| **lito (5000 segs)** | **1.391** | 30.059 | **99.607** |
+
+~10.6% lower total cost than PID at submission scale. Two independent 5000-segment runs produced **identical** scores (deterministic simulation).
+
+## How we validated
+
+- **100-segment eval** after every controller change (fast feedback loop)
+- **Engineering analysis tool** — error by speed, curvature proxy, steering behavior, error distribution → `analysis_summary.md`
+- **5000-segment eval × 2** — full-scale score and reproducibility confirmation
+- **Engineering journal** — every experiment logged with keep/revert decisions → `ENGINEERING_NOTES.md`
+
+## Engineering highlights
+
+- Started from the provided PID baseline
+- Used CMA-ES to optimize controller parameters
+- Built a custom analysis tool to characterize controller behavior
+- Identified curvature-related tracking error as the dominant remaining failure mode
+- Tested multiple hypotheses, including steering rate limiting (rejected after measurement)
+- Implemented a curvature-aware feed-forward enhancement based on collected evidence
+- Verified improvements on both 100-segment and 5,000-segment evaluations
+- Confirmed deterministic, reproducible results
+
+## Documentation
+
+| Document | Description |
+|----------|-------------|
+| [`ENGINEERING_NOTES.md`](ENGINEERING_NOTES.md) | Full engineering journal — what changed, why, and measured outcomes |
+| [`analysis_summary.md`](analysis_summary.md) | Failure-mode analysis from `analyze_controller.py` |
+| [`LESSONS_LEARNED.md`](LESSONS_LEARNED.md) | Interview-ready lessons from the process |
+| [`ROADMAP.md`](ROADMAP.md) | Phased engineering plan (Phases 1–8) |
+| [`SUBMISSION.md`](SUBMISSION.md) | Submission checklist and draft message |
+| [`results/`](results/) | Reproducibility artifacts (5000-seg eval runs 1 & 2) |
+
+## Reproducing results
+
+```powershell
+# Setup (Python 3.11 recommended)
+pip install -r requirements.txt
+
+# Windows: avoid GUI blocking
+$env:MPLBACKEND = "Agg"
+
+# Quick validation (100 segments)
+python eval.py --model_path ./models/tinyphysics.onnx --data_path ./data --num_segs 100 --test_controller lito --baseline_controller pid
+
+# Full submission-scale eval (slow — ~30+ min)
+python eval.py --model_path ./models/tinyphysics.onnx --data_path ./data --num_segs 5000 --test_controller lito --baseline_controller pid
+
+# Engineering analysis (no controller changes)
+python analyze_controller.py --controller lito --num_segs 100
+```
+
+Open `report.html` in a browser for charts and aggregate scores.
+
+## Repository layout
+
+```
+controllers/lito.py      ← submission controller
+analyze_controller.py  ← engineering analysis tool (Phase 4.4b)
+tune_cmaes.py          ← CMA-ES tuning script (development)
+eval.py                ← compare controllers → report.html
+tinyphysics.py         ← simulator
+report.html            ← latest eval report
+```
+
+## Submit
+
+Upload `report.html` and `controllers/lito.py` to the [comma.ai submission form](https://forms.gle/US88Hg7UR6bBuW3BA).
+
+See [`SUBMISSION.md`](SUBMISSION.md) for the full checklist and draft cover message.
+
+---
+
+## Official challenge reference
+
+<details>
+<summary>Original comma.ai challenge README</summary>
 
 Machine learning models can drive cars, paint beautiful pictures and write passable rap. But they famously suck at doing low level controls. Your goal is to write a good controller. This repo contains a model that simulates the lateral movement of a car, given steering commands. The goal is to drive this "car" well for a given desired trajectory.
 
-## Getting Started
-We'll be using a synthetic dataset based on the [comma-steering-control](https://github.com/commaai/comma-steering-control) dataset for this challenge. These are actual car and road states from [openpilot](https://github.com/commaai/openpilot) users.
+### Getting Started
 
-```
-# install required packages
-# recommended python==3.11
+```bash
 pip install -r requirements.txt
-
-# test this works
 python tinyphysics.py --model_path ./models/tinyphysics.onnx --data_path ./data/00000.csv --debug --controller pid
 ```
 
-There are some other scripts to help you get aggregate metrics:
-```
-# batch Metrics of a controller on lots of routes
+```bash
 python tinyphysics.py --model_path ./models/tinyphysics.onnx --data_path ./data --num_segs 100 --controller pid
-
-# generate a report comparing two controllers
 python eval.py --model_path ./models/tinyphysics.onnx --data_path ./data --num_segs 100 --test_controller pid --baseline_controller zero
-
-```
-You can also use the notebook at [`experiment.ipynb`](https://github.com/commaai/controls_challenge/blob/master/experiment.ipynb) for exploration.
-
-## TinyPhysics
-This is a "simulated car" that has been trained to mimic a very simple physics model (bicycle model) based simulator, given realistic driving noise. It is an autoregressive model similar to [ML Controls Sim](https://blog.comma.ai/096release/#ml-controls-sim) in architecture. Its inputs are the car velocity (`v_ego`), forward acceleration (`a_ego`), lateral acceleration due to road roll (`road_lataccel`), current car lateral acceleration (`current_lataccel`), and a steer input (`steer_action`), then it predicts the resultant lateral acceleration of the car.
-
-## Controllers
-Your controller should implement a new [controller](https://github.com/commaai/controls_challenge/tree/master/controllers). This controller can be passed as an arg to run in-loop in the simulator to autoregressively predict the car's response.
-
-## Evaluation
-Each rollout will result in 2 costs:
-- `lataccel_cost`: $\dfrac{\Sigma(\mathrm{actual{\textunderscore}lat{\textunderscore}accel} - \mathrm{target{\textunderscore}lat{\textunderscore}accel})^2}{\text{steps}} * 100$
-- `jerk_cost`: $\dfrac{(\Sigma( \mathrm{actual{\textunderscore}lat{\textunderscore}accel_t} - \mathrm{actual{\textunderscore}lat{\textunderscore}accel_{t-1}}) / \Delta \mathrm{t} )^{2}}{\text{steps} - 1} * 100$
-
-It is important to minimize both costs. `total_cost`: $(\mathrm{lat{\textunderscore}accel{\textunderscore}cost} * 50) + \mathrm{jerk{\textunderscore}cost}$
-
-## Submission
-Run the following command, then submit `report.html` and your code to [this form](https://forms.gle/US88Hg7UR6bBuW3BA).
-
-Competitive scores (`total_cost<100`) will be added to the leaderboard
-
-```
-python eval.py --model_path ./models/tinyphysics.onnx --data_path ./data --num_segs 5000 --test_controller <insert your controller name> --baseline_controller pid
 ```
 
-## Changelog
-- With [this commit](https://github.com/commaai/controls_challenge/commit/fdafbc64868b70d6ec9c305ab5b52ec501ea4e4f) we made the simulator more robust to outlier actions and changed the cost landscape to incentivize more aggressive and interesting solutions.
-- With [this commit](https://github.com/commaai/controls_challenge/commit/4282a06183c10d2f593fc891b6bc7a0859264e88) we fixed a bug that caused the simulator model to be initialized wrong.
+### Evaluation
 
-## Work at comma
+- `lataccel_cost`: mean squared tracking error × 100
+- `jerk_cost`: mean squared rate of change of lateral acceleration × 100
+- `total_cost`: (`lataccel_cost` × 50) + `jerk_cost`
 
-Like this sort of stuff? You might want to work at comma!
-[comma.ai/jobs](https://comma.ai/jobs)
+Competitive scores (`total_cost < 100`) are added to the [leaderboard](https://comma.ai/leaderboard).
+
+### Links
+
+- [Leaderboard](https://comma.ai/leaderboard)
+- [comma.ai/jobs](https://comma.ai/jobs)
+- [Official repo](https://github.com/commaai/controls_challenge)
+
+</details>
